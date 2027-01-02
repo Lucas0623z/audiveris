@@ -2497,7 +2497,18 @@ public class PartwiseBuilder
                 final Integer num = crossPageNumbers.remove(slur);
 
                 if (num != null) {
-                    slurNumbers.put(slur, num);
+                    // Reserve it for the piece which will use it and then release it. The pieces
+                    // with no head before it are never processed.
+                    SlurInter user = slur;
+
+                    while ((user != null) && (user.getHead(LEFT) == null)
+                            && (user.getHead(RIGHT) == null)) {
+                        user = user.getExtension(RIGHT);
+                    }
+
+                    if (user != null) {
+                        slurNumbers.put(user, num);
+                    }
                 }
             }
         }
@@ -3449,7 +3460,8 @@ public class PartwiseBuilder
 
             Part.getCrossSlurLinks(
                     getSlursOf(part, SlurInter.isBeginningOrphan),
-                    getSlursOf(precedingPart, SlurInter.isEndingOrphan))
+                    getSlursOf(precedingPart, SlurInter.isEndingOrphan),
+                    true)
                     .forEach( (slur, prevSlur) -> {
                         if (!slur.isTie()) {
                             crossPageSlurs.put(prevSlur, slur);
@@ -3469,6 +3481,33 @@ public class PartwiseBuilder
         return stub.getSheet().getPages().get(score.getSheetPageId(stub.getNumber()) - 1);
     }
 
+    //--------------//
+    // getChainPart //
+    //--------------//
+    /**
+     * Report the part of a slur, looking along its extensions for a piece with no head.
+     */
+    private static Part getChainPart (SlurInter slur)
+    {
+        final Part part = slur.getPart();
+
+        if (part != null) {
+            return part;
+        }
+
+        for (HorizontalSide side : HorizontalSide.values()) {
+            for (SlurInter s = slur.getExtension(side); s != null; s = s.getExtension(side)) {
+                final Part other = s.getPart();
+
+                if (other != null) {
+                    return slur.getSig().getSystem().getPartById(other.getId());
+                }
+            }
+        }
+
+        return null;
+    }
+
     //------------//
     // getSlursOf //
     //------------//
@@ -3483,7 +3522,7 @@ public class PartwiseBuilder
     {
         return part.getSystem().getSig().inters(SlurInter.class).stream() //
                 .map(inter -> (SlurInter) inter) //
-                .filter(slur -> !slur.isRemoved() && (slur.getPart() == part)) //
+                .filter(slur -> !slur.isRemoved() && (getChainPart(slur) == part)) //
                 .filter(predicate) //
                 .sorted(SlurInter.verticalComparator) //
                 .collect(Collectors.toList());
@@ -3900,7 +3939,15 @@ public class PartwiseBuilder
                 // keeps its number until its RIGHT side is reached
                 final boolean keepNumber = isStart && (slur.getExtension(LEFT) != null);
                 Integer num = getSlurNumber(slur, keepNumber);
-                final SlurInter nextPageSlur = crossPageSlurs.get(slur);
+                // The half broken by the page break may be a later piece of the slur, with no
+                // note of its own
+                SlurInter lastPiece = slur;
+
+                while (lastPiece.getExtension(RIGHT) != null) {
+                    lastPiece = lastPiece.getExtension(RIGHT);
+                }
+
+                final SlurInter nextPageSlur = crossPageSlurs.get(lastPiece);
 
                 if ((nextPageSlur != null) && (num != null)) {
                     crossPageNumbers.put(nextPageSlur, num);
