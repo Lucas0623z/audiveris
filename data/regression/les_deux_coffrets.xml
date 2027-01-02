@@ -3335,6 +3335,7 @@
         <direction-type>
           <wedge type="crescendo" number="11" default-x="-5" default-y="-88"></wedge>
         </direction-type>
+        <offset>-2</offset>
         <staff>1</staff>
       </direction>
       <direction placement="below">
